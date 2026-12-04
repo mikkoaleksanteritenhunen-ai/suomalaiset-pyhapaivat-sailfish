@@ -1,10 +1,11 @@
 import QtQuick 2.6
 import Sailfish.Silica 1.0
-import org.nemomobile.configuration 1.0
-import org.nemomobile.notifications 1.0
+import Nemo.Configuration 1.0
+import Nemo.Notifications 1.0
 
 Page {
     id: page
+
     allowedOrientations: Orientation.All
 
     property bool pageReady: false
@@ -14,11 +15,19 @@ Page {
     property bool languageChanged: false
     property bool restartInProgress: false
 
+    /*
+     * ConfigurationValue lukee DConf-arvot asynkronisesti.
+     * Pieni viive estää valitsimia kirjoittamasta oletusarvoja
+     * ennen tallennettujen arvojen lukemista.
+     */
     Timer {
         id: settingsReadyTimer
-        interval: 1
+        interval: 150
         repeat: false
         onTriggered: {
+            languageCombo.currentIndex = languageIndex()
+            holidayColorCombo.currentIndex = holidayColorIndex()
+            flagDayColorCombo.currentIndex = flagDayColorIndex()
             pageReady = true
             languageComboReady = true
             holidayColorComboReady = true
@@ -26,19 +35,13 @@ Page {
         }
     }
 
-    Timer {
-        id: applicationRestartTimer
-        interval: 1200
-        repeat: false
-        onTriggered: {
-            restartRequestedSetting.value = true
-            applicationQuitTimer.restart()
-        }
-    }
-
+    /*
+     * C++-pääohjelma lukee restartRequested-arvon
+     * Qt.quit()-kutsun jälkeen ja käynnistää sovelluksen uudelleen.
+     */
     Timer {
         id: applicationQuitTimer
-        interval: 700
+        interval: 1000
         repeat: false
         onTriggered: Qt.quit()
     }
@@ -74,26 +77,52 @@ Page {
     function settingBoolean(value, fallbackValue) {
         if (value === undefined || value === null)
             return fallbackValue
-        return Boolean(value)
+        if (typeof value === "boolean")
+            return value
+        if (typeof value === "number")
+            return value !== 0
+
+        var normalizedValue = String(value).toLowerCase().trim()
+        if (normalizedValue === "true" || normalizedValue === "1"
+                || normalizedValue === "yes" || normalizedValue === "on")
+            return true
+        if (normalizedValue === "false" || normalizedValue === "0"
+                || normalizedValue === "no" || normalizedValue === "off"
+                || normalizedValue === "")
+            return false
+        return fallbackValue
+    }
+
+    function normalizedLanguage(value) {
+        if (value === undefined || value === null)
+            return "system"
+        var language = String(value).toLowerCase().trim()
+        if (language === "no")
+            language = "nb"
+        switch (language) {
+        case "fi": case "da": case "de": case "en": case "es":
+        case "et": case "fr": case "it": case "nb": case "ru":
+        case "sv": case "uk":
+            return language
+        default:
+            return "system"
+        }
     }
 
     function languageIndex() {
-        var language = languageSetting.value
-        if (language === undefined || language === null || String(language).length === 0)
-            language = "system"
-
-        switch (String(language)) {
+        switch (normalizedLanguage(languageSetting.value)) {
         case "fi": return 1
         case "da": return 2
         case "de": return 3
         case "en": return 4
         case "es": return 5
-        case "fr": return 6
-        case "it": return 7
-        case "nb": return 8
-        case "ru": return 9
-        case "sv": return 10
-        case "uk": return 11
+        case "et": return 6
+        case "fr": return 7
+        case "it": return 8
+        case "nb": return 9
+        case "ru": return 10
+        case "sv": return 11
+        case "uk": return 12
         default: return 0
         }
     }
@@ -105,24 +134,27 @@ Page {
         case 3: return "de"
         case 4: return "en"
         case 5: return "es"
-        case 6: return "fr"
-        case 7: return "it"
-        case 8: return "nb"
-        case 9: return "ru"
-        case 10: return "sv"
-        case 11: return "uk"
+        case 6: return "et"
+        case 7: return "fr"
+        case 8: return "it"
+        case 9: return "nb"
+        case 10: return "ru"
+        case 11: return "sv"
+        case 12: return "uk"
         default: return "system"
         }
     }
 
     function holidayColorValue() {
         var value = holidayColorSetting.value
-        return value === undefined || value === null || String(value).length === 0 ? "#C62828" : String(value)
+        return value === undefined || value === null || String(value).trim().length === 0
+                ? "#C62828" : String(value).toUpperCase()
     }
 
     function flagDayColorValue() {
         var value = flagDayColorSetting.value
-        return value === undefined || value === null || String(value).length === 0 ? "#005BBB" : String(value)
+        return value === undefined || value === null || String(value).trim().length === 0
+                ? "#005BBB" : String(value).toUpperCase()
     }
 
     function holidayColorIndex() {
@@ -167,10 +199,10 @@ Page {
         holidayColorComboReady = false
         flagDayColorComboReady = false
         settingsReadyTimer.stop()
-        applicationRestartTimer.stop()
         applicationQuitTimer.stop()
 
         languageSetting.value = "system"
+        restartRequestedSetting.value = false
         showStartupSummarySetting.value = true
         highlightHolidaysSetting.value = true
         highlightWeekendsSetting.value = true
@@ -190,12 +222,9 @@ Page {
         flagDayNotificationSetting.value = false
         startupNotificationSetting.value = false
 
-        languageCombo.currentIndex = 0
-        holidayColorCombo.currentIndex = 0
-        flagDayColorCombo.currentIndex = 0
         languageChanged = true
         restartInProgress = false
-        settingsReadyTimer.start()
+        settingsReadyTimer.restart()
     }
 
     Component.onCompleted: {
@@ -206,11 +235,10 @@ Page {
         languageChanged = false
         restartInProgress = false
         settingsReadyTimer.stop()
-        applicationRestartTimer.stop()
         applicationQuitTimer.stop()
-        languageCombo.currentIndex = languageIndex()
-        holidayColorCombo.currentIndex = holidayColorIndex()
-        flagDayColorCombo.currentIndex = flagDayColorIndex()
+
+        /* Tyhjennä edellisestä käynnistyksestä mahdollisesti jäänyt pyyntö. */
+        restartRequestedSetting.value = false
         settingsReadyTimer.start()
     }
 
@@ -219,6 +247,7 @@ Page {
         contentHeight: contentColumn.height + Theme.paddingLarge
 
         PullDownMenu {
+            MenuItem { text: qsTr("Palauta oletusasetukset"); onClicked: resetSettings() }
             MenuItem { text: qsTr("Etusivu"); onClicked: pageStack.clear() }
             MenuItem { text: qsTr("Haku"); onClicked: pageStack.push(Qt.resolvedUrl("SearchPage.qml")) }
             MenuItem { text: qsTr("Suomen liputuspäivät"); onClicked: pageStack.push(Qt.resolvedUrl("FlagDaysPage.qml")) }
@@ -226,7 +255,7 @@ Page {
             MenuItem { text: qsTr("Tietoa sovelluksesta"); onClicked: pageStack.push(Qt.resolvedUrl("AboutPage.qml")) }
         }
 
-        VerticalScrollDecorator { }
+        VerticalScrollDecorator {}
 
         Column {
             id: contentColumn
@@ -247,6 +276,7 @@ Page {
                     MenuItem { text: "Deutsch" }
                     MenuItem { text: "English" }
                     MenuItem { text: "Español" }
+                    MenuItem { text: "Eesti" }
                     MenuItem { text: "Français" }
                     MenuItem { text: "Italiano" }
                     MenuItem { text: "Norsk bokmål" }
@@ -255,19 +285,15 @@ Page {
                     MenuItem { text: "Українська" }
                 }
                 onCurrentIndexChanged: {
-                    if (!languageComboReady || currentIndex < 0 || currentIndex > 11)
+                    if (!languageComboReady || currentIndex < 0 || currentIndex > 12)
                         return
-
                     var selectedLanguage = languageCode(currentIndex)
-                    var currentLanguage = languageSetting.value
-                    if (currentLanguage === undefined || currentLanguage === null || String(currentLanguage).length === 0)
-                        currentLanguage = "system"
-
-                    if (String(currentLanguage) !== selectedLanguage) {
-                        languageSetting.value = selectedLanguage
-                        languageChanged = true
-                        restartInProgress = false
-                    }
+                    if (normalizedLanguage(languageSetting.value) === selectedLanguage)
+                        return
+                    languageSetting.value = selectedLanguage
+                    languageChanged = true
+                    restartInProgress = false
+                    console.log("Kieliasetus tallennettu:", selectedLanguage)
                 }
             }
 
@@ -278,7 +304,7 @@ Page {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 color: Theme.highlightColor
-                text: qsTr("Kielivalinta on tallennettu. Käynnistä sovellus uudelleen, jotta uusi kieli otetaan käyttöön.")
+                text: qsTr("Kielivalinta on tallennettu. Sovellus käynnistetään uudelleen, jotta uusi kieli otetaan käyttöön.")
             }
 
             Button {
@@ -291,13 +317,15 @@ Page {
                     if (restartInProgress)
                         return
                     restartInProgress = true
-                    applicationRestartTimer.restart()
+                    languageSetting.value = languageCode(languageCombo.currentIndex)
+                    restartRequestedSetting.value = true
+                    applicationQuitTimer.restart()
                 }
             }
 
             BusyIndicator {
                 visible: restartInProgress
-                running: restartInProgress
+                running: visible
                 size: BusyIndicatorSize.Medium
                 anchors.horizontalCenter: parent.horizontalCenter
             }
@@ -310,30 +338,19 @@ Page {
                 text: qsTr("Järjestelmän kieli käyttää laitteen kieliasetusta. Jos järjestelmän kielelle ei ole käännöstä, käytetään suomea.")
             }
 
-            SectionHeader { text: qsTr("Näyttö") }
-            TextSwitch { width: parent.width; text: qsTr("Näytä käynnistyksen yhteenveto"); checked: settingBoolean(showStartupSummarySetting.value, true); onCheckedChanged: if (pageReady && settingBoolean(showStartupSummarySetting.value, true) !== checked) showStartupSummarySetting.value = checked }
-            TextSwitch { width: parent.width; text: qsTr("Korosta pyhäpäivät"); checked: settingBoolean(highlightHolidaysSetting.value, true); onCheckedChanged: if (pageReady && settingBoolean(highlightHolidaysSetting.value, true) !== checked) highlightHolidaysSetting.value = checked }
-            TextSwitch { width: parent.width; text: qsTr("Korosta viikonloput"); checked: settingBoolean(highlightWeekendsSetting.value, true); onCheckedChanged: if (pageReady && settingBoolean(highlightWeekendsSetting.value, true) !== checked) highlightWeekendsSetting.value = checked }
-            TextSwitch { width: parent.width; text: qsTr("Näytä liputuspäivät"); checked: settingBoolean(showFlagDaysSetting.value, true); onCheckedChanged: if (pageReady && settingBoolean(showFlagDaysSetting.value, true) !== checked) showFlagDaysSetting.value = checked }
-            TextSwitch { width: parent.width; text: qsTr("Näytä viikkonumerot"); checked: settingBoolean(showWeekNumbersSetting.value, true); onCheckedChanged: if (pageReady && settingBoolean(showWeekNumbersSetting.value, true) !== checked) showWeekNumbersSetting.value = checked }
-
-            Label { width: parent.width - Theme.horizontalPageMargin * 2; anchors.horizontalCenter: parent.horizontalCenter; wrapMode: Text.WordWrap; color: Theme.secondaryColor; text: qsTr("Viikko alkaa aina maanantaista suomalaisen kalenterikäytännön mukaisesti.") }
-
             SectionHeader { text: qsTr("Kalenteri") }
-            TextSwitch { width: parent.width; text: qsTr("Korosta tämän päivän päivämäärä"); checked: settingBoolean(highlightTodaySetting.value, true); onCheckedChanged: if (pageReady && settingBoolean(highlightTodaySetting.value, true) !== checked) highlightTodaySetting.value = checked }
-            TextSwitch { width: parent.width; text: qsTr("Näytä seuraava pyhäpäivä"); checked: settingBoolean(showNextHolidaySetting.value, true); onCheckedChanged: if (pageReady && settingBoolean(showNextHolidaySetting.value, true) !== checked) showNextHolidaySetting.value = checked }
-            TextSwitch { width: parent.width; text: qsTr("Näytä seuraava liputuspäivä"); checked: settingBoolean(showNextFlagDaySetting.value, true); onCheckedChanged: if (pageReady && settingBoolean(showNextFlagDaySetting.value, true) !== checked) showNextFlagDaySetting.value = checked }
-            TextSwitch { width: parent.width; text: qsTr("Näytä menneet päivät himmennettynä"); checked: settingBoolean(dimPastDaysSetting.value, false); onCheckedChanged: if (pageReady && settingBoolean(dimPastDaysSetting.value, false) !== checked) dimPastDaysSetting.value = checked }
-            TextSwitch { width: parent.width; text: qsTr("Suurempi kalenterinäkymä"); checked: settingBoolean(largeCalendarSetting.value, true); onCheckedChanged: if (pageReady && settingBoolean(largeCalendarSetting.value, true) !== checked) largeCalendarSetting.value = checked }
+            TextSwitch { text: qsTr("Näytä käynnistysyhteenveto"); checked: settingBoolean(showStartupSummarySetting.value, true); onClicked: showStartupSummarySetting.value = checked }
+            TextSwitch { text: qsTr("Korosta pyhäpäivät"); checked: settingBoolean(highlightHolidaysSetting.value, true); onClicked: highlightHolidaysSetting.value = checked }
+            TextSwitch { text: qsTr("Korosta viikonloput"); checked: settingBoolean(highlightWeekendsSetting.value, true); onClicked: highlightWeekendsSetting.value = checked }
+            TextSwitch { text: qsTr("Näytä liputuspäivät"); checked: settingBoolean(showFlagDaysSetting.value, true); onClicked: showFlagDaysSetting.value = checked }
+            TextSwitch { text: qsTr("Näytä viikkonumerot"); checked: settingBoolean(showWeekNumbersSetting.value, true); onClicked: showWeekNumbersSetting.value = checked }
+            TextSwitch { text: qsTr("Korosta tämä päivä"); checked: settingBoolean(highlightTodaySetting.value, true); onClicked: highlightTodaySetting.value = checked }
+            TextSwitch { text: qsTr("Näytä seuraava pyhäpäivä"); checked: settingBoolean(showNextHolidaySetting.value, true); onClicked: showNextHolidaySetting.value = checked }
+            TextSwitch { text: qsTr("Näytä seuraava liputuspäivä"); checked: settingBoolean(showNextFlagDaySetting.value, true); onClicked: showNextFlagDaySetting.value = checked }
+            TextSwitch { text: qsTr("Himmennä menneet päivät"); checked: settingBoolean(dimPastDaysSetting.value, false); onClicked: dimPastDaysSetting.value = checked }
+            TextSwitch { text: qsTr("Suuri kalenteri"); checked: settingBoolean(largeCalendarSetting.value, true); onClicked: largeCalendarSetting.value = checked }
 
-            SectionHeader { text: qsTr("Haku") }
-            TextSwitch { width: parent.width; text: qsTr("Reaaliaikainen haku"); checked: settingBoolean(liveSearchSetting.value, true); onCheckedChanged: if (pageReady && settingBoolean(liveSearchSetting.value, true) !== checked) liveSearchSetting.value = checked }
-            TextSwitch { width: parent.width; text: qsTr("Näytä hakutulosten määrä"); checked: settingBoolean(showResultCountSetting.value, true); onCheckedChanged: if (pageReady && settingBoolean(showResultCountSetting.value, true) !== checked) showResultCountSetting.value = checked }
-            TextSwitch { width: parent.width; text: qsTr("Korosta hakusanat tuloksissa"); checked: settingBoolean(highlightSearchTermsSetting.value, true); onCheckedChanged: if (pageReady && settingBoolean(highlightSearchTermsSetting.value, true) !== checked) highlightSearchTermsSetting.value = checked }
-
-            SectionHeader { text: qsTr("Ulkoasu") }
-            Label { width: parent.width - Theme.horizontalPageMargin * 2; anchors.horizontalCenter: parent.horizontalCenter; wrapMode: Text.WordWrap; color: Theme.secondaryColor; text: qsTr("Pyhäpäivän väri näkyy päivän taustana. Liputuspäivän väri näkyy päivän reunuksena.") }
-
+            SectionHeader { text: qsTr("Värit") }
             ComboBox {
                 id: holidayColorCombo
                 width: parent.width
@@ -344,47 +361,43 @@ Page {
                     MenuItem { text: qsTr("Violetti") }
                     MenuItem { text: qsTr("Vihreä") }
                 }
-                onCurrentIndexChanged: if (holidayColorComboReady && currentIndex >= 0 && currentIndex <= 3) setHolidayColor(currentIndex)
+                onCurrentIndexChanged: {
+                    if (holidayColorComboReady && currentIndex >= 0 && currentIndex <= 3)
+                        setHolidayColor(currentIndex)
+                }
             }
-
-            Rectangle { width: parent.width - Theme.horizontalPageMargin * 2; height: Theme.itemSizeSmall / 2; anchors.horizontalCenter: parent.horizontalCenter; radius: Theme.paddingSmall; color: holidayColorValue(); border.width: 1; border.color: Theme.secondaryColor }
-
             ComboBox {
                 id: flagDayColorCombo
                 width: parent.width
                 label: qsTr("Liputuspäivän väri")
                 menu: ContextMenu {
-                    MenuItem { text: qsTr("Suomen sininen") }
+                    MenuItem { text: qsTr("Sininen") }
                     MenuItem { text: qsTr("Vaaleansininen") }
                     MenuItem { text: qsTr("Turkoosi") }
                     MenuItem { text: qsTr("Vihreä") }
                 }
-                onCurrentIndexChanged: if (flagDayColorComboReady && currentIndex >= 0 && currentIndex <= 3) setFlagDayColor(currentIndex)
+                onCurrentIndexChanged: {
+                    if (flagDayColorComboReady && currentIndex >= 0 && currentIndex <= 3)
+                        setFlagDayColor(currentIndex)
+                }
             }
 
-            Rectangle { width: parent.width - Theme.horizontalPageMargin * 2; height: Theme.itemSizeSmall / 2; anchors.horizontalCenter: parent.horizontalCenter; radius: Theme.paddingSmall; color: flagDayColorValue(); border.width: 1; border.color: Theme.secondaryColor }
+            SectionHeader { text: qsTr("Haku") }
+            TextSwitch { text: qsTr("Hae kirjoitettaessa"); checked: settingBoolean(liveSearchSetting.value, true); onClicked: liveSearchSetting.value = checked }
+            TextSwitch { text: qsTr("Näytä tulosten määrä"); checked: settingBoolean(showResultCountSetting.value, true); onClicked: showResultCountSetting.value = checked }
+            TextSwitch { text: qsTr("Korosta hakusanat"); checked: settingBoolean(highlightSearchTermsSetting.value, true); onClicked: highlightSearchTermsSetting.value = checked }
 
             SectionHeader { text: qsTr("Ilmoitukset") }
-            Label { width: parent.width - Theme.horizontalPageMargin * 2; anchors.horizontalCenter: parent.horizontalCenter; wrapMode: Text.WordWrap; color: Theme.secondaryColor; text: qsTr("Ilmoitusvalinnat tallennetaan heti. Nykyinen toteutus julkaisee valitut ilmoitukset sovelluksen käynnistyessä.") }
-            TextSwitch { width: parent.width; text: qsTr("Ilmoita seuraavasta pyhäpäivästä"); checked: settingBoolean(holidayNotificationSetting.value, false); onCheckedChanged: if (pageReady && settingBoolean(holidayNotificationSetting.value, false) !== checked) holidayNotificationSetting.value = checked }
-            TextSwitch { width: parent.width; text: qsTr("Ilmoita seuraavasta liputuspäivästä"); checked: settingBoolean(flagDayNotificationSetting.value, false); onCheckedChanged: if (pageReady && settingBoolean(flagDayNotificationSetting.value, false) !== checked) flagDayNotificationSetting.value = checked }
-            TextSwitch { width: parent.width; text: qsTr("Näytä ilmoitus käynnistyksen yhteydessä"); checked: settingBoolean(startupNotificationSetting.value, false); onCheckedChanged: if (pageReady && settingBoolean(startupNotificationSetting.value, false) !== checked) startupNotificationSetting.value = checked }
+            TextSwitch { text: qsTr("Pyhäpäiväilmoitukset"); checked: settingBoolean(holidayNotificationSetting.value, false); onClicked: holidayNotificationSetting.value = checked }
+            TextSwitch { text: qsTr("Liputuspäiväilmoitukset"); checked: settingBoolean(flagDayNotificationSetting.value, false); onClicked: flagDayNotificationSetting.value = checked }
+            TextSwitch { text: qsTr("Käynnistysilmoitus"); checked: settingBoolean(startupNotificationSetting.value, false); onClicked: startupNotificationSetting.value = checked }
 
-            Button { width: parent.width - Theme.horizontalPageMargin * 2; anchors.horizontalCenter: parent.horizontalCenter; text: qsTr("Testaa ilmoitusta"); onClicked: testNotification.publish() }
-
-            SectionHeader { text: qsTr("Asetusten hallinta") }
             Button {
                 width: parent.width - Theme.horizontalPageMargin * 2
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: qsTr("Palauta oletusasetukset")
-                onClicked: resetRemorse.execute(qsTr("Palautetaan oletusasetukset"), function() { resetSettings() })
+                text: qsTr("Lähetä testi-ilmoitus")
+                onClicked: testNotification.publish()
             }
-
-            SectionHeader { text: qsTr("Sovelluksen tiedot") }
-            Button { width: parent.width - Theme.horizontalPageMargin * 2; anchors.horizontalCenter: parent.horizontalCenter; text: qsTr("Tietoa sovelluksesta"); onClicked: pageStack.push(Qt.resolvedUrl("AboutPage.qml")) }
-            Item { width: 1; height: Theme.paddingLarge }
         }
     }
-
-    RemorsePopup { id: resetRemorse }
 }

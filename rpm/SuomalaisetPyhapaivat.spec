@@ -1,6 +1,6 @@
 Name:           harbour-suomalaisetpyhapaivat
 Summary:        Suomalaiset Pyhäpäivät
-Version:        0.5
+Version:        0.6
 Release:        1
 License:        MIT
 URL:            https://www.mikko-tenhunen.com/sovellukset/jolla-sovellukset
@@ -22,15 +22,21 @@ BuildRequires:  cmake
 
 %description
 Suomalaiset Pyhäpäivät näyttää suomalaiset pyhäpäivät,
-liputuspäivät, vaalipäivät, viikkonumerot ja kalenteritiedot
-Sailfish OS -laitteella.
+juhlapäivien aatot, liputuspäivät, vaalipäivät,
+viikkonumerot ja kalenteritiedot Sailfish OS -laitteella.
 
 Sovelluksella voi viedä valitun vuoden pyhäpäivät,
-liputuspäivät tai molemmat iCalendar-tiedostoon. Luotu ICS-tiedosto
-voidaan avata yhteensopivassa kalenterisovelluksessa.
+liputuspäivät tai molemmat iCalendar-tiedostoon.
+Luotu ICS-tiedosto voidaan avata yhteensopivassa
+kalenterisovelluksessa.
 
-Sovellus toimii kokonaan offline-tilassa eikä kerää tai lähetä
-käyttäjän tietoja.
+Sovellus sisältää kuukausikalenterin, pyhäpäivien ja
+liputuspäivien haun, ilmoitukset, muistutukset,
+monikielisen käyttöliittymän sekä AI-SCORE-luokituksen.
+
+Sovellus toimii kokonaan ilman internetyhteyttä.
+Sovellus ei kerää, käsittele, tallenna tai lähetä
+käyttäjän henkilötietoja.
 
 %prep
 %setup -q -n %{name}-%{version}
@@ -60,9 +66,13 @@ desktop-file-install \
 %{_datadir}/icons/hicolor/172x172/apps/%{name}.png
 
 %changelog
-* Fri Oct 23 2026 Mikko Tenhunen <mikko.tenhunen@kiinteistomestarit.com> - 0.5-1
+* Tue Oct 27 2026 Mikko Tenhunen <mikko.tenhunen@kiinteistomestarit.com> - 0.5-1
 - Päivitetty sovelluksen versioksi 0.5
-- Lisätty uusi Vie kalenteriin -sivu
+- Lisätty CalendarExportPage.qml-kalenterivientisivu
+- Lisätty CalendarExporter C++ -taustaluokka
+- Lisätty calendarexporter.cpp-lähdetiedosto
+- Lisätty calendarexporter.h-otsikkotiedosto
+- Lisätty HolidayData.js-tapahtuma- ja päivämäärälaskentakirjasto
 - Lisätty pyhäpäivien vienti iCalendar ICS -tiedostoon
 - Lisätty liputuspäivien vienti iCalendar ICS -tiedostoon
 - Lisätty pyhäpäivien ja liputuspäivien vienti samaan ICS-tiedostoon
@@ -70,46 +80,47 @@ desktop-file-install \
 - Lisätty vietävien tapahtumatyyppien valinta
 - Lisätty ICS-tiedostonimen automaattinen muodostaminen
 - Lisätty ICS-tiedostojen tallentaminen Downloads-hakemistoon
-- Lisätty mahdollisuus avata viety ICS-tiedosto kalenterisovelluksessa
-- Lisätty CalendarExporter C++ -taustaluokka
-- Lisätty calendarexporter.cpp-lähdetiedosto
-- Lisätty calendarexporter.h-otsikkotiedosto
-- Lisätty CalendarExportPage.qml-sivu
-- Lisätty HolidayData.js-tapahtumalaskentakirjasto
-- Lisätty kalenterivientisivu sovelluksen vetovalikkoon
-- Lisätty tapahtumille pysyvät ja toistettavat UID-tunnisteet
-- Lisätty vietäville tapahtumille iCalendar-kategoriat
-- Lisätty vietäville pyhäpäiville kuvaukset
-- Lisätty vietäville liputuspäiville kuvaukset
+- Lisätty viedyn ICS-tiedoston avaaminen kalenterisovelluksessa
+- Lisätty iCalendar-tapahtumille pysyvät UID-tunnisteet
+- Lisätty iCalendar-tapahtumille kategoriat ja kuvaukset
 - Lisätty koko päivän tapahtumien DTSTART- ja DTEND-arvot
-- Lisätty UTF-8-tuki vietäville tapahtumatiedoille
+- Lisätty UTF-8-tuki iCalendar-tapahtumatiedoille
+- Lisätty kalenterivientisivu sovelluksen vetovalikkoon
+- Lisätty kalenteriviennin virheiden käsittely
 - Lisätty kuukauden liputuspäivien luettelo kalenterisivulle
 - Lisätty kuukauden liputuspäivät pyhäpäivien alapuolelle
-- Lisätty ilmoitus kuukausille, joissa ei ole pyhäpäiviä
-- Lisätty ilmoitus kuukausille, joissa ei ole liputuspäiviä
-- Lisätty kuukausiluetteloiden automaattinen päivitys
+- Lisätty ilmoitukset kuukausille, joissa ei ole pyhäpäiviä
+- Lisätty ilmoitukset kuukausille, joissa ei ole liputuspäiviä
+- Lisätty kuukausikohtaisten tapahtumaluetteloiden automaattinen päivitys
 - Lisätty liputuspäiväluettelon piilottaminen asetuksen perusteella
-- Parannettu kuukauden pyhäpäivien laskentaa
-- Parannettu kuukauden liputuspäivien laskentaa
+- Parannettu pyhäpäivien ja liputuspäivien laskentaa
 - Parannettu valitun päivän tietojen päivittämistä
 - Parannettu kuukausien välillä siirtymistä
 - Korjattu ISO-viikkonumeroiden laskenta
-- Poistettu Date.UTC-kutsut ISO-viikkonumeron laskennasta
-- Lisätty AI-SCORE-luokitus Tietoa sovelluksesta -sivulle
+- Poistettu Date.UTC-kutsut ISO-viikkonumeroiden laskennasta
+- Lisätty AiScorePage.qml-luokitussivu
+- Lisätty AI-SCORE V -luokitus
 - Lisätty AI-SCORE V -kuva
 - Lisätty tekoälyn käyttöä koskeva kuvaus
-- Lisätty maininta Copilot GPT-5.6 Sol Think -tekoälytyökalusta
-- Lisätty avattavat AI-SCORE-luokitusten kuvaukset
+- Lisätty maininta Microsoft Copilot -tekoälytyökalusta
+- Lisätty AI-SCORE-luokitusten kuvaukset
+- Lisätty ChangeLogPage.qml-muutoslokisivu
+- Siirretty versiokohtaiset muutokset erilliselle muutoslokisivulle
+- Päivitetty AboutPage.qml vastaamaan versiota 0.5
+- Päivitetty sovelluksen tietosuojaseloste
 - Päivitetty sovelluksen verkkosivun osoite
 - Lisätty kalenteriviennin C++-tiedostot CMake-rakennukseen
 - Lisätty kalenteriviennin QML- ja JavaScript-tiedostot CMake-rakennukseen
 - Lisätty kalenteriviennin tiedostot lähdepakettiin
-- Lisätty kalenteriviennin pakollisten tiedostojen CMake-tarkistukset
+- Lisätty pakollisten lähde- ja käyttöliittymätiedostojen CMake-tarkistukset
 - Päivitetty CMakeLists.txt uusille lähdetiedostoille
+- Päivitetty käännöstiedostot vastaamaan version 0.5 käyttöliittymätekstejä
+- Täydennetty englannin, ruotsin, saksan, viron, norjan bokmålin, tanskan, ranskan, espanjan, italian, ukrainan ja venäjän käännökset
 - Parannettu kalenterivientisivun käännöstukea
 - Parannettu virheilmoituksia
 - Parannettu käyttöliittymän vakautta
 - Säilytetty sovelluksen toiminta kokonaan ilman internetyhteyttä
+- Säilytetty tietosuojaperiaate, jonka mukaan sovellus ei kerää tai lähetä henkilötietoja
 
 * Thu Oct 22 2026 Mikko Tenhunen <mikko.tenhunen@kiinteistomestarit.com> - 0.4.1-1
 - Päivitetty sovelluksen versioksi 0.4.1

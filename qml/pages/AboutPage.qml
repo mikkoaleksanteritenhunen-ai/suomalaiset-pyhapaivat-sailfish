@@ -76,7 +76,7 @@ Page {
                 color: Theme.highlightColor
                 font.bold: true
 
-                text: qsTr("Versio 0.5")
+                text: qsTr("Versio 0.6")
             }
 
             Label {

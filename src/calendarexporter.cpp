@@ -1,6 +1,5 @@
 #include "calendarexporter.h"
 
-#include <QDate>
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
@@ -9,12 +8,9 @@
 #include <QStandardPaths>
 #include <QTextStream>
 #include <QUrl>
-#include <QUuid>
-#include <QVariant>
-#include <QVariantList>
-#include <QVariantMap>
 
-CalendarExporter::CalendarExporter(QObject *parent)
+CalendarExporter::CalendarExporter(
+    QObject *parent)
     : QObject(parent)
 {
 }
@@ -29,190 +25,181 @@ QString CalendarExporter::lastError() const
     return m_lastError;
 }
 
-QString CalendarExporter::downloadsPath() const
-{
-    QString path =
-            QStandardPaths::writableLocation(
-                QStandardPaths::DownloadLocation);
-
-    if (path.isEmpty()) {
-        path = QDir::homePath() +
-                QStringLiteral("/Downloads");
-    }
-
-    return path;
-}
-
-QString CalendarExporter::normalizedFileName(
-        const QString &fileName) const
-{
-    QString result = fileName.trimmed();
-
-    if (result.isEmpty()) {
-        result =
-                QStringLiteral(
-                    "suomalaiset-pyhapaivat");
-    }
-
-    result.replace(
-                QStringLiteral("/"),
-                QStringLiteral("-"));
-
-    result.replace(
-                QStringLiteral("\\"),
-                QStringLiteral("-"));
-
-    result.replace(
-                QStringLiteral(".."),
-                QStringLiteral("-"));
-
-    if (!result.endsWith(
-                QStringLiteral(".ics"),
-                Qt::CaseInsensitive)) {
-        result.append(
-                    QStringLiteral(".ics"));
-    }
-
-    return result;
-}
-
-QString CalendarExporter::escapeIcsText(
-        const QString &text) const
-{
-    QString result = text;
-
-    result.replace(
-                QStringLiteral("\\"),
-                QStringLiteral("\\\\"));
-
-    result.replace(
-                QStringLiteral(";"),
-                QStringLiteral("\\;"));
-
-    result.replace(
-                QStringLiteral(","),
-                QStringLiteral("\\,"));
-
-    result.replace(
-                QStringLiteral("\r\n"),
-                QStringLiteral("\\n"));
-
-    result.replace(
-                QStringLiteral("\n"),
-                QStringLiteral("\\n"));
-
-    result.replace(
-                QStringLiteral("\r"),
-                QStringLiteral("\\n"));
-
-    return result;
-}
-
-QString CalendarExporter::foldIcsLine(
-        const QString &line) const
-{
-    const int maximumCharacters = 70;
-
-    if (line.length() <= maximumCharacters) {
-        return line;
-    }
-
-    QString result;
-    int position = 0;
-
-    while (position < line.length()) {
-        if (!result.isEmpty()) {
-            result.append(
-                        QStringLiteral("\r\n "));
-        }
-
-        result.append(
-                    line.mid(
-                        position,
-                        maximumCharacters));
-
-        position += maximumCharacters;
-    }
-
-    return result;
-}
-
 void CalendarExporter::setLastFilePath(
-        const QString &filePath)
+    const QString &filePath)
 {
-    if (m_lastFilePath == filePath) {
+    if (m_lastFilePath == filePath)
         return;
-    }
 
     m_lastFilePath = filePath;
     emit lastFilePathChanged();
 }
 
 void CalendarExporter::setLastError(
-        const QString &error)
+    const QString &error)
 {
-    if (m_lastError == error) {
+    if (m_lastError == error)
         return;
-    }
 
     m_lastError = error;
     emit lastErrorChanged();
 }
 
+QString CalendarExporter::escapeIcsText(
+    const QString &value) const
+{
+    QString escaped = value;
+
+    /*
+     * Kenoviiva täytyy käsitellä ensin,
+     * jotta myöhemmin lisättyjä kenoviivoja
+     * ei käsitellä uudelleen.
+     */
+    escaped.replace(
+        QStringLiteral("\\"),
+        QStringLiteral("\\\\"));
+
+    escaped.replace(
+        QStringLiteral("\r\n"),
+        QStringLiteral("\\n"));
+
+    escaped.replace(
+        QLatin1Char('\n'),
+        QStringLiteral("\\n"));
+
+    escaped.replace(
+        QLatin1Char('\r'),
+        QStringLiteral("\\n"));
+
+    escaped.replace(
+        QStringLiteral(";"),
+        QStringLiteral("\\;"));
+
+    escaped.replace(
+        QStringLiteral(","),
+        QStringLiteral("\\,"));
+
+    return escaped;
+}
+
+QString CalendarExporter::foldIcsLine(
+    const QString &line) const
+{
+    /*
+     * RFC 5545 suosittelee enintään 75 oktetin rivejä.
+     * Tämä toteutus ei katkaise UTF-8-merkin keskeltä.
+     */
+    const QByteArray bytes = line.toUtf8();
+
+    if (bytes.size() <= 75)
+        return line;
+
+    QString result;
+    QByteArray remaining = bytes;
+    bool firstLine = true;
+
+    while (!remaining.isEmpty()) {
+        int maximum =
+            firstLine ? 75 : 74;
+
+        int length =
+            qMin(maximum, remaining.size());
+
+        while (length > 0
+               && length < remaining.size()
+               && (static_cast<unsigned char>(
+                       remaining.at(length))
+                   & 0xC0) == 0x80) {
+            --length;
+        }
+
+        if (length <= 0)
+            length = qMin(maximum, remaining.size());
+
+        if (!firstLine)
+            result += QStringLiteral("\r\n ");
+
+        result += QString::fromUtf8(
+            remaining.constData(),
+            length);
+
+        remaining.remove(0, length);
+        firstLine = false;
+    }
+
+    return result;
+}
+
+QString CalendarExporter::normalizedFileName(
+    const QString &fileName) const
+{
+    QString safeName =
+        QFileInfo(fileName).fileName();
+
+    if (safeName.isEmpty())
+        safeName =
+            QStringLiteral(
+                "suomalaiset-pyhapaivat.ics");
+
+    if (!safeName.endsWith(
+            QStringLiteral(".ics"),
+            Qt::CaseInsensitive)) {
+        safeName += QStringLiteral(".ics");
+    }
+
+    return safeName;
+}
+
 bool CalendarExporter::exportEvents(
-        const QString &fileName,
-        const QVariantList &events)
+    const QString &fileName,
+    const QVariantList &events)
 {
     setLastError(QString());
+    setLastFilePath(QString());
 
     if (events.isEmpty()) {
         setLastError(
-                    tr("Vietäviä tapahtumia ei ole."));
+            tr("Tiedostoon ei ole vietäviä tapahtumia."));
+        return false;
+    }
 
-        emit exportFinished(
-                    false,
-                    QString());
+    QString downloadsPath =
+        QStandardPaths::writableLocation(
+            QStandardPaths::DownloadLocation);
+
+    if (downloadsPath.isEmpty()) {
+        downloadsPath =
+            QDir::homePath()
+            + QStringLiteral("/Downloads");
+    }
+
+    QDir downloadsDirectory(downloadsPath);
+
+    if (!downloadsDirectory.exists()
+            && !downloadsDirectory.mkpath(
+                QStringLiteral("."))) {
+        setLastError(
+            tr("Downloads-hakemiston luominen "
+               "epäonnistui: %1")
+            .arg(downloadsPath));
 
         return false;
     }
 
-    const QString directoryPath =
-            downloadsPath();
+    const QString targetPath =
+        downloadsDirectory.filePath(
+            normalizedFileName(fileName));
 
-    QDir directory(directoryPath);
-
-    if (!directory.exists()) {
-        if (!directory.mkpath(
-                    QStringLiteral("."))) {
-            setLastError(
-                        tr("Downloads-hakemistoa "
-                           "ei voitu luoda."));
-
-            emit exportFinished(
-                        false,
-                        QString());
-
-            return false;
-        }
-    }
-
-    const QString outputPath =
-            directory.filePath(
-                normalizedFileName(fileName));
-
-    QFile file(outputPath);
+    QFile file(targetPath);
 
     if (!file.open(
-                QIODevice::WriteOnly |
-                QIODevice::Text |
-                QIODevice::Truncate)) {
+            QIODevice::WriteOnly
+            | QIODevice::Truncate
+            | QIODevice::Text)) {
         setLastError(
-                    tr("Tiedostoa ei voitu avata: %1")
-                    .arg(file.errorString()));
-
-        emit exportFinished(
-                    false,
-                    QString());
+            tr("Tiedoston kirjoittaminen "
+               "epäonnistui: %1")
+            .arg(file.errorString()));
 
         return false;
     }
@@ -220,185 +207,176 @@ bool CalendarExporter::exportEvents(
     QTextStream stream(&file);
     stream.setCodec("UTF-8");
 
-    stream << "BEGIN:VCALENDAR\r\n";
-    stream << "VERSION:2.0\r\n";
-    stream << "PRODID:-//Mikko Tenhunen//"
-              "Suomalaiset Pyhapaivat//FI\r\n";
-    stream << "CALSCALE:GREGORIAN\r\n";
-    stream << "METHOD:PUBLISH\r\n";
+    const QString stamp =
+        QDateTime::currentDateTimeUtc()
+        .toString(QStringLiteral(
+            "yyyyMMdd'T'HHmmss'Z'"));
 
-    stream << foldIcsLine(
-                  QStringLiteral(
-                      "X-WR-CALNAME:"
-                      "Suomalaiset pyhä- ja "
-                      "liputuspäivät"))
-           << "\r\n";
+    const QString productId =
+        QStringLiteral(
+            "-//Suomalaiset Pyhapaivat"
+            "//Calendar Export//FI");
 
-    const QString timeStamp =
-            QDateTime::currentDateTimeUtc()
-            .toString(
-                QStringLiteral(
-                    "yyyyMMdd'T'HHmmss'Z'"));
+    QStringList lines;
 
-    int writtenEventCount = 0;
+    lines
+        << QStringLiteral("BEGIN:VCALENDAR")
+        << QStringLiteral("VERSION:2.0")
+        << QStringLiteral("PRODID:")
+           + productId
+        << QStringLiteral(
+               "CALSCALE:GREGORIAN")
+        << QStringLiteral(
+               "METHOD:PUBLISH")
+        << QStringLiteral(
+               "X-WR-CALNAME:"
+               "Suomen pyhä- ja liputuspäivät");
 
-    for (int index = 0;
-         index < events.count();
-         ++index) {
-        const QVariant eventValue =
-                events.at(index);
-
+    for (QVariantList::const_iterator iterator =
+             events.constBegin();
+         iterator != events.constEnd();
+         ++iterator) {
         const QVariantMap event =
-                eventValue.toMap();
-
-        const QString dateString =
-                event.value(
-                    QStringLiteral("date"))
-                .toString();
-
-        const QDate startDate =
-                QDate::fromString(
-                    dateString,
-                    Qt::ISODate);
-
-        if (!startDate.isValid()) {
-            continue;
-        }
-
-        const QDate endDate =
-                startDate.addDays(1);
-
-        const QString name =
-                event.value(
-                    QStringLiteral("name"))
-                .toString();
-
-        if (name.trimmed().isEmpty()) {
-            continue;
-        }
-
-        const QString description =
-                event.value(
-                    QStringLiteral("description"))
-                .toString();
-
-        const QString category =
-                event.value(
-                    QStringLiteral("category"))
-                .toString();
+            iterator->toMap();
 
         QString uid =
-                event.value(
-                    QStringLiteral("uid"))
-                .toString();
+            event.value(
+                QStringLiteral("uid"))
+            .toString()
+            .trimmed();
+
+        QString date =
+            event.value(
+                QStringLiteral("date"))
+            .toString()
+            .trimmed();
+
+        const QString name =
+            event.value(
+                QStringLiteral("name"))
+            .toString();
+
+        const QString description =
+            event.value(
+                QStringLiteral("description"))
+            .toString();
+
+        const QString category =
+            event.value(
+                QStringLiteral("category"))
+            .toString();
+
+        /*
+         * Hyväksy sekä YYYYMMDD että vanha YYYY-MM-DD.
+         */
+        date.remove(QLatin1Char('-'));
+
+        if (date.length() != 8
+                || name.trimmed().isEmpty()) {
+            continue;
+        }
 
         if (uid.isEmpty()) {
             uid =
-                    QUuid::createUuid()
-                    .toString()
-                    .remove(
-                        QLatin1Char('{'))
-                    .remove(
-                        QLatin1Char('}'));
-
-            uid.append(
-                        QStringLiteral(
-                            "@suomalaisetpyhapaivat"));
+                QStringLiteral("event-")
+                + date
+                + QLatin1Char('-')
+                + QString::number(
+                    qHash(name))
+                + QStringLiteral(
+                    "@suomalaisetpyhapaivat");
         }
 
-        stream << "BEGIN:VEVENT\r\n";
+        const QDate eventDate =
+            QDate::fromString(
+                date,
+                QStringLiteral("yyyyMMdd"));
 
-        stream << foldIcsLine(
-                      QStringLiteral("UID:") +
-                      uid)
-               << "\r\n";
+        if (!eventDate.isValid())
+            continue;
 
-        stream << "DTSTAMP:"
-               << timeStamp
-               << "\r\n";
+        const QString endDate =
+            eventDate.addDays(1)
+            .toString(
+                QStringLiteral("yyyyMMdd"));
 
-        stream << "DTSTART;VALUE=DATE:"
-               << startDate.toString(
-                      QStringLiteral("yyyyMMdd"))
-               << "\r\n";
-
-        stream << "DTEND;VALUE=DATE:"
-               << endDate.toString(
-                      QStringLiteral("yyyyMMdd"))
-               << "\r\n";
-
-        stream << foldIcsLine(
-                      QStringLiteral("SUMMARY:") +
-                      escapeIcsText(name))
-               << "\r\n";
+        lines
+            << QStringLiteral("BEGIN:VEVENT")
+            << QStringLiteral("UID:")
+               + escapeIcsText(uid)
+            << QStringLiteral("DTSTAMP:")
+               + stamp
+            << QStringLiteral(
+                   "DTSTART;VALUE=DATE:")
+               + date
+            << QStringLiteral(
+                   "DTEND;VALUE=DATE:")
+               + endDate
+            << QStringLiteral("SUMMARY:")
+               + escapeIcsText(name);
 
         if (!description.isEmpty()) {
-            stream << foldIcsLine(
-                          QStringLiteral(
-                              "DESCRIPTION:") +
-                          escapeIcsText(
-                              description))
-                   << "\r\n";
+            lines
+                << QStringLiteral(
+                       "DESCRIPTION:")
+                   + escapeIcsText(
+                       description);
         }
 
         if (!category.isEmpty()) {
-            stream << foldIcsLine(
-                          QStringLiteral(
-                              "CATEGORIES:") +
-                          escapeIcsText(
-                              category))
-                   << "\r\n";
+            lines
+                << QStringLiteral(
+                       "CATEGORIES:")
+                   + escapeIcsText(
+                       category);
         }
 
-        stream << "TRANSP:TRANSPARENT\r\n";
-        stream << "STATUS:CONFIRMED\r\n";
-        stream << "END:VEVENT\r\n";
-
-        ++writtenEventCount;
+        lines
+            << QStringLiteral(
+                   "TRANSP:TRANSPARENT")
+            << QStringLiteral(
+                   "STATUS:CONFIRMED")
+            << QStringLiteral(
+                   "END:VEVENT");
     }
 
-    stream << "END:VCALENDAR\r\n";
+    lines
+        << QStringLiteral("END:VCALENDAR");
+
+    for (QStringList::const_iterator iterator =
+             lines.constBegin();
+         iterator != lines.constEnd();
+         ++iterator) {
+        stream
+            << foldIcsLine(*iterator)
+            << QStringLiteral("\r\n");
+    }
+
     stream.flush();
 
-    const QFile::FileError fileError =
-            file.error();
+    if (stream.status() != QTextStream::Ok) {
+        file.close();
+        file.remove();
+
+        setLastError(
+            tr("Tiedoston sisällön "
+               "kirjoittaminen epäonnistui."));
+
+        return false;
+    }
 
     file.close();
 
-    if (fileError != QFile::NoError) {
+    if (file.error() != QFile::NoError) {
         setLastError(
-                    tr("Tiedoston kirjoittaminen "
-                       "epäonnistui."));
-
-        QFile::remove(outputPath);
-
-        emit exportFinished(
-                    false,
-                    QString());
+            tr("Tiedoston sulkeminen "
+               "epäonnistui: %1")
+            .arg(file.errorString()));
 
         return false;
     }
 
-    if (writtenEventCount == 0) {
-        setLastError(
-                    tr("Yhtään kelvollista tapahtumaa "
-                       "ei voitu kirjoittaa."));
-
-        QFile::remove(outputPath);
-
-        emit exportFinished(
-                    false,
-                    QString());
-
-        return false;
-    }
-
-    setLastFilePath(outputPath);
-
-    emit exportFinished(
-                true,
-                outputPath);
-
+    setLastFilePath(targetPath);
     return true;
 }
 
@@ -408,33 +386,28 @@ bool CalendarExporter::openExportedFile()
 
     if (m_lastFilePath.isEmpty()) {
         setLastError(
-                    tr("Vietyä tiedostoa ei ole."));
-
+            tr("Avattavaa tiedostoa ei ole."));
         return false;
     }
 
-    QFileInfo fileInfo(m_lastFilePath);
-
-    if (!fileInfo.exists() ||
-            !fileInfo.isFile()) {
+    if (!QFileInfo::exists(m_lastFilePath)) {
         setLastError(
-                    tr("Vietyä tiedostoa ei löydy."));
-
+            tr("Tiedostoa ei löytynyt: %1")
+            .arg(m_lastFilePath));
         return false;
     }
-
-    const QUrl fileUrl =
-            QUrl::fromLocalFile(
-                m_lastFilePath);
 
     const bool opened =
-            QDesktopServices::openUrl(
-                fileUrl);
+        QDesktopServices::openUrl(
+            QUrl::fromLocalFile(
+                m_lastFilePath));
 
     if (!opened) {
         setLastError(
-                    tr("Tiedostoa ei voitu avata."));
+            tr("Tiedostolle ei löytynyt "
+               "sopivaa avaavaa sovellusta."));
+        return false;
     }
 
-    return opened;
+    return true;
 }

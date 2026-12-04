@@ -2,6 +2,8 @@
 #include <QtQuick>
 #endif
 
+#include "calendarexporter.h"
+
 #include <sailfishapp.h>
 
 #include <QCoreApplication>
@@ -10,6 +12,7 @@
 #include <QGuiApplication>
 #include <QLocale>
 #include <QProcess>
+#include <QQmlContext>
 #include <QQuickView>
 #include <QScopedPointer>
 #include <QString>
@@ -37,12 +40,12 @@ QString removeDConfQuotes(QString value)
 
     if (value.length() >= 2) {
         const bool singleQuoted =
-                value.startsWith(QLatin1Char('\'')) &&
-                value.endsWith(QLatin1Char('\''));
+                value.startsWith(QLatin1Char('\''))
+                && value.endsWith(QLatin1Char('\''));
 
         const bool doubleQuoted =
-                value.startsWith(QLatin1Char('"')) &&
-                value.endsWith(QLatin1Char('"'));
+                value.startsWith(QLatin1Char('"'))
+                && value.endsWith(QLatin1Char('"'));
 
         if (singleQuoted || doubleQuoted) {
             value = value.mid(1, value.length() - 2);
@@ -52,18 +55,14 @@ QString removeDConfQuotes(QString value)
     return value.trimmed();
 }
 
-QString readDConfValue(
-        const QString &key,
-        const QString &defaultValue)
+QString readDConfValue(const QString &key, const QString &defaultValue)
 {
     QProcess process;
-
     process.start(
-        QStringLiteral("dconf"),
-        QStringList()
-            << QStringLiteral("read")
-            << key
-    );
+                QStringLiteral("dconf"),
+                QStringList()
+                << QStringLiteral("read")
+                << key);
 
     if (!process.waitForStarted(3000)) {
         qWarning()
@@ -76,14 +75,13 @@ QString readDConfValue(
         qWarning()
                 << "DConf-asetuksen lukeminen aikakatkaistiin. Avain:"
                 << key;
-
         process.kill();
         process.waitForFinished();
         return defaultValue;
     }
 
-    if (process.exitStatus() != QProcess::NormalExit ||
-            process.exitCode() != 0) {
+    if (process.exitStatus() != QProcess::NormalExit
+            || process.exitCode() != 0) {
         qWarning()
                 << "DConf-asetuksen lukeminen epäonnistui. Avain:"
                 << key
@@ -93,29 +91,22 @@ QString readDConfValue(
     }
 
     const QString value = removeDConfQuotes(
-        QString::fromUtf8(process.readAllStandardOutput())
-    );
+                QString::fromUtf8(process.readAllStandardOutput()));
 
-    if (value.isEmpty()) {
-        return defaultValue;
-    }
-
-    return value;
+    return value.isEmpty() ? defaultValue : value;
 }
 
 bool writeDConfBoolean(const QString &key, bool value)
 {
     QProcess process;
-
     process.start(
-        QStringLiteral("dconf"),
-        QStringList()
-            << QStringLiteral("write")
-            << key
-            << (value
-                ? QStringLiteral("true")
-                : QStringLiteral("false"))
-    );
+                QStringLiteral("dconf"),
+                QStringList()
+                << QStringLiteral("write")
+                << key
+                << (value
+                    ? QStringLiteral("true")
+                    : QStringLiteral("false")));
 
     if (!process.waitForStarted(3000)) {
         qWarning()
@@ -128,14 +119,13 @@ bool writeDConfBoolean(const QString &key, bool value)
         qWarning()
                 << "DConf-asetuksen kirjoittaminen aikakatkaistiin. Avain:"
                 << key;
-
         process.kill();
         process.waitForFinished();
         return false;
     }
 
-    if (process.exitStatus() != QProcess::NormalExit ||
-            process.exitCode() != 0) {
+    if (process.exitStatus() != QProcess::NormalExit
+            || process.exitCode() != 0) {
         qWarning()
                 << "DConf-asetuksen kirjoittaminen epäonnistui. Avain:"
                 << key
@@ -150,32 +140,26 @@ bool writeDConfBoolean(const QString &key, bool value)
 QString readLanguageSetting()
 {
     const QString language = readDConfValue(
-        LanguageSettingKey,
-        QStringLiteral("system")
-    ).toLower();
+                LanguageSettingKey,
+                QStringLiteral("system")).toLower();
 
-    qDebug()
-            << "DConfista luettu kieliasetus:"
-            << language;
-
+    qDebug() << "DConfista luettu kieliasetus:" << language;
     return language;
 }
 
 bool readRestartRequested()
 {
     const QString value = readDConfValue(
-        RestartRequestedKey,
-        QStringLiteral("false")
-    ).toLower();
+                RestartRequestedKey,
+                QStringLiteral("false")).toLower();
 
-    return value == QStringLiteral("true") ||
-           value == QStringLiteral("1");
+    return value == QStringLiteral("true")
+            || value == QStringLiteral("1");
 }
 
 QString systemLanguage()
 {
-    QString language =
-            QLocale::system().name().left(2).toLower();
+    QString language = QLocale::system().name().left(2).toLower();
 
     if (language == QStringLiteral("no")) {
         language = QStringLiteral("nb");
@@ -198,9 +182,11 @@ QString resolveLanguage()
         QStringLiteral("de"),
         QStringLiteral("en"),
         QStringLiteral("es"),
+        QStringLiteral("et"),
         QStringLiteral("fr"),
         QStringLiteral("it"),
         QStringLiteral("nb"),
+        QStringLiteral("ru"),
         QStringLiteral("sv"),
         QStringLiteral("uk")
     };
@@ -219,23 +205,17 @@ QString resolveLanguage()
 QStringList translationDirectories()
 {
     const QString installedApplicationDirectory =
-            QStringLiteral(
-                "/usr/share/harbour-suomalaisetpyhapaivat"
-            );
+            QStringLiteral("/usr/share/harbour-suomalaisetpyhapaivat");
 
-    const QString executableRelativeDirectory =
-            QDir::cleanPath(
-                QDir(QCoreApplication::applicationDirPath())
-                    .filePath(
-                        QStringLiteral("../share/") +
-                        ApplicationName +
-                        QStringLiteral("/translations")
-                    )
-            );
+    const QString executableRelativeDirectory = QDir::cleanPath(
+                QDir(QCoreApplication::applicationDirPath()).filePath(
+                    QStringLiteral("../share/")
+                    + ApplicationName
+                    + QStringLiteral("/translations")));
 
     return QStringList()
             << QDir(installedApplicationDirectory)
-                   .filePath(QStringLiteral("translations"))
+               .filePath(QStringLiteral("translations"))
             << executableRelativeDirectory
             << installedApplicationDirectory;
 }
@@ -249,13 +229,11 @@ QStringList translationBaseNames(const QString &language)
             << QStringLiteral("SuomalaisetPyhapaivat_") + language;
 }
 
-bool loadApplicationTranslation(
-        QTranslator &translator,
-        const QString &language)
+bool loadApplicationTranslation(QTranslator &translator,
+                                const QString &language)
 {
     if (language == QStringLiteral("fi")) {
-        qDebug()
-                << "Käytetään QML-tiedostojen alkuperäistä suomen kieltä.";
+        qDebug() << "Käytetään QML-tiedostojen alkuperäistä suomen kieltä.";
         return true;
     }
 
@@ -295,23 +273,18 @@ bool loadApplicationTranslation(
 
 bool restartApplication()
 {
-    const QString executable =
-            QCoreApplication::applicationFilePath();
-
-    const QStringList arguments =
-            QCoreApplication::arguments().mid(1);
+    const QString executable = QCoreApplication::applicationFilePath();
+    const QStringList arguments = QCoreApplication::arguments().mid(1);
 
     qDebug()
             << "Käynnistetään sovellus uudelleen:"
             << executable
             << arguments;
 
-    const bool started =
-            QProcess::startDetached(executable, arguments);
+    const bool started = QProcess::startDetached(executable, arguments);
 
     if (!started) {
-        qWarning()
-                << "Sovelluksen uudelleenkäynnistäminen epäonnistui.";
+        qWarning() << "Sovelluksen uudelleenkäynnistäminen epäonnistui.";
     }
 
     return started;
@@ -322,34 +295,22 @@ bool restartApplication()
 int main(int argc, char *argv[])
 {
     QScopedPointer<QGuiApplication> application(
-        SailfishApp::application(argc, argv)
-    );
+                SailfishApp::application(argc, argv));
 
     if (application.isNull()) {
-        qCritical()
-                << "QGuiApplication-oliota ei voitu luoda.";
+        qCritical() << "QGuiApplication-oliota ei voitu luoda.";
         return EXIT_FAILURE;
     }
 
     const QString language = resolveLanguage();
-
-    qDebug()
-            << "Tallennettu tai ratkaistu sovelluskieli:"
-            << language;
+    qDebug() << "Tallennettu tai ratkaistu sovelluskieli:" << language;
 
     QTranslator applicationTranslator;
 
     if (language != QStringLiteral("fi")) {
-        if (loadApplicationTranslation(
-                applicationTranslator,
-                language)) {
-            application->installTranslator(
-                &applicationTranslator
-            );
-
-            qDebug()
-                    << "QTranslator asennettu kielelle:"
-                    << language;
+        if (loadApplicationTranslation(applicationTranslator, language)) {
+            application->installTranslator(&applicationTranslator);
+            qDebug() << "QTranslator asennettu kielelle:" << language;
         } else {
             qWarning()
                     << "Valitun kielen käännöstä ei voitu ladata."
@@ -357,26 +318,30 @@ int main(int argc, char *argv[])
         }
     }
 
-    QScopedPointer<QQuickView> view(
-        SailfishApp::createView()
-    );
+    QScopedPointer<QQuickView> view(SailfishApp::createView());
 
     if (view.isNull()) {
-        qCritical()
-                << "QQuickView-näkymää ei voitu luoda.";
+        qCritical() << "QQuickView-näkymää ei voitu luoda.";
         return EXIT_FAILURE;
     }
 
-    const QUrl mainQmlUrl =
-            SailfishApp::pathTo(
-                QStringLiteral(
-                    "qml/SuomalaisetPyhapaivat.qml"
-                )
-            );
+    /*
+     * CalendarExporter täytyy rekisteröidä QML-kontekstiin ennen
+     * pää-QML-tiedoston lataamista. QQuickView omistaa olion.
+     */
+    CalendarExporter *calendarExporter =
+            new CalendarExporter(view.data());
 
-    qDebug()
-            << "Ladataan QML-päänäkymä:"
-            << mainQmlUrl;
+    view->rootContext()->setContextProperty(
+                QStringLiteral("calendarExporter"),
+                calendarExporter);
+
+    qDebug() << "ICAL: calendarExporter rekisteröity QML-kontekstiin";
+
+    const QUrl mainQmlUrl = SailfishApp::pathTo(
+                QStringLiteral("qml/SuomalaisetPyhapaivat.qml"));
+
+    qDebug() << "Ladataan QML-päänäkymä:" << mainQmlUrl;
 
     view->setSource(mainQmlUrl);
 
@@ -390,7 +355,6 @@ int main(int argc, char *argv[])
     view->showFullScreen();
 
     const int result = application->exec();
-
     const bool restartRequested = readRestartRequested();
 
     qDebug()
